@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smokescreen · Pro VALORANT Utility Scout</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">◐</span> Smokescreen <small>pro utility scout</small></div>
+  <nav>
+    <button class="tab active" data-tab="explore">Explore</button>
+    <button class="tab" data-tab="report">Scouting report</button>
+  </nav>
+  <div class="meta" id="meta"></div>
+</header>
+
+<main>
+  <aside id="filters">
+    <label>Team
+      <input id="team-search" list="team-list" placeholder="Type a team, e.g. Cloud9" autocomplete="off">
+      <datalist id="team-list"></datalist>
+    </label>
+    <label>Map <select id="map"></select></label>
+    <div class="group">Side
+      <div class="seg" id="side">
+        <button data-v="D" class="on">Defense</button><button data-v="A">Attack</button><button data-v="">Both</button>
+      </div>
+    </div>
+    <div class="group">Utility type
+      <div class="chips" id="category"></div>
+    </div>
+    <label>Ability <select id="ability"><option value="">All of this type</option></select></label>
+    <label>Player <select id="player"><option value="">All players</option></select></label>
+    <div class="group">Round time
+      <div class="seg wrap" id="time">
+        <button data-v="" class="on">All</button><button data-v="-999,0">Buy phase</button><button data-v="0,20">0-20s</button><button data-v="20,40">20-40s</button><button data-v="40,999">40s+</button>
+      </div>
+    </div>
+    <label>Patch <select id="patch"><option value="">All patches</option></select></label>
+    <div class="group">Show
+      <div class="seg" id="view">
+        <button data-v="placement" class="on" title="Estimated spot where placeable utility is set down">Placement</button><button data-v="cast" title="Where the player stood when casting">Caster</button>
+      </div>
+    </div>
+    <p class="hint">Placement is estimated from the caster's position and aim; GRID does not record landing spots.</p>
+  </aside>
+
+  <section id="explore" class="pane">
+    <div class="mapwrap">
+      <canvas id="map-canvas" width="768" height="768"></canvas>
+      <div class="legend"><span>fewer</span><i></i><span>more rounds</span></div>
+    </div>
+    <div class="side-panel">
+      <div class="summary" id="summary"></div>
+      <h3>Hotspots <small>ranked by rounds used</small></h3>
+      <ol id="hotspots"></ol>
+      <h3>When in the round</h3>
+      <div id="timebars" class="bars"></div>
+      <h3>Who</h3>
+      <div id="who" class="bars"></div>
+    </div>
+  </section>
+
+  <section id="report" class="pane hidden">
+    <div class="report-head">
+      <div id="report-title"></div>
+      <button id="print">Print / save PDF</button>
+    </div>
+    <div id="report-body"></div>
+  </section>
+</main>
+<footer>Data: GRID esports feeds + Cloud9 ability supplement (Sky's The Limit 2026 hackathon licence). Not endorsed by Riot Games.</footer>
+<script src="app.js"></script>
+</body>
+</html>
