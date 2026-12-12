@@ -21,6 +21,8 @@ class Store:
     cols: dict[str, np.ndarray]          # one entry per cast
     vocab: dict[str, list[str]]          # string columns are stored as int codes into these lists
     ability_meta: list[tuple]            # per ability code: (agent, ability, category, label, reach)
+    kills: dict[str, np.ndarray] = field(default_factory=dict)     # one entry per kill
+    loadouts: dict[str, np.ndarray] = field(default_factory=dict)  # one entry per player per round (at round live)
     density: dict[str, dict] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ building
@@ -51,10 +53,41 @@ class Store:
         ab_meta: dict[int, tuple] = {}
         buf = {k: [] for k in ("g", "r", "team", "player", "agent", "ability", "side", "t",
                                "x", "y", "z", "vx", "vy", "vz", "lr")}
+        kb = {k: [] for k in ("g", "r", "killer", "victim", "kteam", "vteam", "weapon", "fk", "t",
+                              "kx", "ky", "vx", "vy")}
+        lb = {k: [] for k in ("g", "r", "team", "player", "weapon", "value")}
+        vocab["weapon"] = []
+        codes["weapon"] = {}
         games = []
         index = json.loads((CACHE / "index.json").read_text())
         for gi, meta in enumerate(index):
             g = json.loads((CACHE / "games" / f"{meta['game']}.json").read_text())
+            pteam = {}
+            for c in g["casts"]:
+                pteam[c["pl"]] = c["tid"]
+            for r in g["rounds"]:
+                for k in r.pop("k", []) or []:
+                    pteam[k["k"]], pteam[k["v"]] = k["kt"], k["vt"]
+                    kb["g"].append(gi)
+                    kb["r"].append(r["n"])
+                    kb["killer"].append(code("player", k["k"]))
+                    kb["victim"].append(code("player", k["v"]))
+                    kb["kteam"].append(code("team", k["kt"]))
+                    kb["vteam"].append(code("team", k["vt"]))
+                    kb["weapon"].append(code("weapon", k["w"] or "unknown"))
+                    kb["fk"].append(k["fk"])
+                    kb["t"].append(np.nan if k["t"] is None else k["t"])
+                    for key in ("kx", "ky", "vx", "vy"):
+                        kb[key].append(k[key])
+                for pl, (w, val) in (r.pop("lo", {}) or {}).items():
+                    if pl not in pteam:
+                        continue
+                    lb["g"].append(gi)
+                    lb["r"].append(r["n"])
+                    lb["team"].append(code("team", pteam[pl]))
+                    lb["player"].append(code("player", pl))
+                    lb["weapon"].append(code("weapon", w or "none"))
+                    lb["value"].append(val or 0)
             games.append({"series": g["series"], "event": g["event"], "stage": g["stage"], "date": g["date"],
                           "game": g["game"], "map": g["map"], "patch": patches.get(g["game"], ""),
                           "teams": g["teams"], "rounds": g["rounds"]})
@@ -80,10 +113,21 @@ class Store:
         cols = {k: np.asarray(v, dtype=dt[k]) for k, v in buf.items()}
         ability_meta = [ab_meta[i] for i in range(len(vocab["ability"]))]
         teams = {tid: team_names.get(tid) or tid for tid in vocab["team"]}
-        st = cls(games=games, teams=teams, cols=cols, vocab=vocab, ability_meta=ability_meta)
+        kdt = {"g": np.int32, "r": np.int16, "killer": np.int32, "victim": np.int32, "kteam": np.int32,
+               "vteam": np.int32, "weapon": np.int16, "fk": np.int8, "t": np.float32,
+               "kx": np.float32, "ky": np.float32, "vx": np.float32, "vy": np.float32}
+        kills = {k: np.asarray(v, dtype=kdt[k]) for k, v in kb.items()}
+        ldt = {"g": np.int32, "r": np.int16, "team": np.int32, "player": np.int32, "weapon": np.int16,
+               "value": np.int32}
+        loadouts = {k: np.asarray(v, dtype=ldt[k]) for k, v in lb.items()}
+        st = cls(games=games, teams=teams, cols=cols, vocab=vocab, ability_meta=ability_meta,
+                 kills=kills, loadouts=loadouts)
         st._maps = []
         st.cols["px"], st.cols["py"] = st._placements()
         st.cols["map"] = np.asarray([st.map_code(games[g]["map"]) for g in cols["g"]], dtype=np.int8)
+        gm = np.asarray([st.map_code(g["map"]) for g in games], dtype=np.int8)
+        st.kills["map"] = gm[st.kills["g"]] if len(st.kills["g"]) else np.zeros(0, np.int8)
+        st.loadouts["map"] = gm[st.loadouts["g"]] if len(st.loadouts["g"]) else np.zeros(0, np.int8)
         return st
 
     _maps: list = field(default_factory=list)
@@ -112,16 +156,21 @@ class Store:
         path = pathlib.Path(path or CACHE / "store.npz")
         meta = {"games": self.games, "teams": self.teams, "vocab": self.vocab,
                 "ability_meta": self.ability_meta, "maps": self._maps}
-        np.savez_compressed(path, meta=np.frombuffer(json.dumps(meta).encode(), dtype=np.uint8), **self.cols)
+        arrays = dict(self.cols)
+        arrays.update({f"k_{k}": v for k, v in self.kills.items()})
+        arrays.update({f"l_{k}": v for k, v in self.loadouts.items()})
+        np.savez_compressed(path, meta=np.frombuffer(json.dumps(meta).encode(), dtype=np.uint8), **arrays)
 
     @classmethod
     def load(cls, path=None) -> "Store":
         path = pathlib.Path(path or CACHE / "store.npz")
         z = np.load(path)
         meta = json.loads(bytes(z["meta"]).decode())
-        cols = {k: z[k] for k in z.files if k != "meta"}
+        cols = {k: z[k] for k in z.files if k != "meta" and not k.startswith(("k_", "l_"))}
+        kills = {k[2:]: z[k] for k in z.files if k.startswith("k_")}
+        loadouts = {k[2:]: z[k] for k in z.files if k.startswith("l_")}
         st = cls(games=meta["games"], teams=meta["teams"], cols=cols, vocab=meta["vocab"],
-                 ability_meta=[tuple(m) for m in meta["ability_meta"]])
+                 ability_meta=[tuple(m) for m in meta["ability_meta"]], kills=kills, loadouts=loadouts)
         st._maps = meta["maps"]
         return st
 

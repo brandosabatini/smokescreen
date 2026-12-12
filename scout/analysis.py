@@ -7,12 +7,48 @@ from collections import Counter
 
 import numpy as np
 
+from . import callouts
 from .abilities import CATEGORIES
 from .store import Store
 
 GRID = 256          # backdrop / heatmap resolution (pixels per side)
 CLUSTER_R = 350.0   # cm: casts within this radius of a hotspot centre belong to it
 TIME_BINS = [(-1e9, 0, "buy phase"), (0, 20, "0-20s"), (20, 40, "20-40s"), (40, 60, "40-60s"), (60, 1e9, "60s+")]
+
+
+def density_peaks(xs, ys, rk, radius=CLUSTER_R, k_max=8, min_rounds=3):
+    """Greedy density peaks over distinct rounds. Returns [(cx, cy, member_mask)], densest first.
+
+    rk identifies the round of each point, so one player repeating an action in a single round
+    counts once: the unit of evidence is a round, which is what a coach plans against.
+    """
+    xs, ys, rk = np.asarray(xs, float), np.asarray(ys, float), np.asarray(rk)
+    alive = np.ones(len(xs), dtype=bool)
+    out = []
+    for _ in range(k_max):
+        if alive.sum() < min_rounds:
+            break
+        ax, ay = xs[alive], ys[alive]
+        gx, gy = np.floor(ax / radius).astype(np.int64), np.floor(ay / radius).astype(np.int64)
+        key = gx * 100000 + gy
+        pairs = np.unique(np.stack([key, rk[alive]], 1), axis=0)
+        kk, cnt = np.unique(pairs[:, 0], return_counts=True)
+        best = kk[np.argmax(cnt)]
+        inb = key == best
+        cx0, cy0 = np.median(ax[inb]), np.median(ay[inb])
+        mem = alive & (np.hypot(xs - cx0, ys - cy0) < radius)
+        cx0, cy0 = np.median(xs[mem]), np.median(ys[mem])
+        mem = alive & (np.hypot(xs - cx0, ys - cy0) < radius)
+        alive &= ~mem
+        if len(set(rk[mem].tolist())) >= min_rounds:
+            out.append((float(cx0), float(cy0), mem))
+    return out
+
+
+def time_bins(t):
+    t = np.asarray(t, float)
+    t = t[~np.isnan(t)]
+    return [{"label": lab, "n": int(((t >= a) & (t < b)).sum())} for a, b, lab in TIME_BINS]
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -44,10 +80,18 @@ class Scout:
         s, c = self.s, self.s.cols
         # games per team, for the team picker (most data first)
         per_team = Counter()
-        for g in s.games:
+        gc_games = Counter()
+        map_games: dict = {}
+        for gi, g in enumerate(s.games):
             for tid in g["teams"]:
                 per_team[tid] += 1
-        teams = [{"id": tid, "name": s.teams.get(tid, tid), "maps": n} for tid, n in per_team.most_common()]
+                gc_games[tid] += "Game Changers" in g["event"]
+                mg = map_games.setdefault(tid, Counter())
+                mg[int(self.game_map[gi])] += 1
+        teams = [{"id": tid, "name": s.teams.get(tid, tid), "maps": n,
+                  "circuit": "Game Changers" if gc_games[tid] * 2 > n else "VCT",
+                  "map_games": {str(k): v for k, v in map_games[tid].items()}}
+                 for tid, n in per_team.most_common()]
         abilities = []
         counts = np.bincount(c["ability"], minlength=len(s.ability_meta))
         for i, (agent, ab, cat, label, reach) in enumerate(s.ability_meta):
@@ -238,6 +282,7 @@ class Scout:
             games = len(set(c["g"][sel].tolist()))
             hx, hy = self.to_px(mp, cx0, cy0)
             out.append({
+                "where": callouts.name_at(self.s.maps[mp], cx0, cy0),
                 "x": float(hx), "y": float(hy), "wx": float(cx0), "wy": float(cy0),
                 "rounds_with": rounds_with, "rounds": total_rounds, "games": games,
                 "rate": rounds_with / total_rounds if total_rounds else 0, "ci": [lo, hi],
