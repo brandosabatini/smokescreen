@@ -130,7 +130,9 @@ const sideName = (s) => ({ A: "attack", D: "defense" }[s] || "");
 
 // ------------------------------------------------------------------ init + pickers
 async function init() {
-  try { CAT = await API.catalogue(); } catch (e) { STATIC = true; CAT = await API.catalogue(); }
+  // Hosted judge demo (GitHub Pages, or ?static): read precomputed files; otherwise ask the local server.
+  STATIC = /github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has("static");
+  try { CAT = await API.catalogue(); } catch (e) { if (STATIC) throw e; STATIC = true; CAT = await API.catalogue(); }
   STATIC = STATIC || !!CAT.static;
   document.body.classList.toggle("static", STATIC);
   $("#mode").innerHTML = STATIC
@@ -211,11 +213,12 @@ function fillAbilities() {
     list.map((a) => `<option value="${a.id}">${esc(a.label)} (${esc(a.agent)})</option>`).join("");
 }
 
-let seq = 0;
+let seq = 0, lastTab = null;
 async function refresh() {
   document.body.dataset.ready = "0";
   $$(".tab").forEach((x) => x.classList.toggle("active", x.dataset.tab === state.tab));
   ["utility", "operator", "tells", "drift", "dossier"].forEach((id) => $(`#${id}`).classList.toggle("hidden", id !== state.tab));
+  if (state.tab !== lastTab) { $(`#${state.tab}`).scrollTop = 0; lastTab = state.tab; }
   const t = CAT.teams.find((x) => x.id === state.team);
   history.replaceState(null, "", `#team=${encodeURIComponent(t ? t.name : "")}&map=${state.map}&tab=${state.tab}`);
   const my = ++seq;
@@ -349,7 +352,7 @@ async function viewTells(my) {
 }
 
 function drawCurve(curve) {
-  const svg = $("#curve"), W = 560, H = 260, L = 44, B = 34, T = 14, R = 14;
+  const svg = $("#curve"), W = 560, H = 260, L = 44, B = 34, T = 14, R = 30;
   if (!curve.length) { svg.innerHTML = ""; return; }
   const x = (i) => L + (i * (W - L - R)) / Math.max(1, curve.length - 1), y = (v) => T + (1 - v) * (H - T - B);
   const pts = curve.map((c, i) => `${x(i)},${y(c.accuracy)}`).join(" ");

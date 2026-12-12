@@ -131,6 +131,7 @@ class OperatorProfiler:
                 "t_median": float(np.median(t)) if len(t) else None,
                 "radius_px": OP_RADIUS / sc.extent(mp)[2] * 256,
             })
+        out.sort(key=lambda h: -h["rounds_with"])
         return out
 
     @staticmethod
