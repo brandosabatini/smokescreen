@@ -239,7 +239,7 @@ class Scout:
             "hotspots": hotspots, "time_profile": tprof, "dots": dots,
             "players": breakdown("player", self.s.vocab["player"]),
             "agents": breakdown("agent", self.s.vocab["agent"]),
-            "abilities": [{"name": self.s.ability_meta[k][3], "agent": self.s.ability_meta[k][0], "n": int(v)}
+            "abilities": [{"id": int(k), "name": self.s.ability_meta[k][3], "agent": self.s.ability_meta[k][0], "n": int(v)}
                           for k, v in Counter(c["ability"][idx].tolist()).most_common(8)],
         }
 
