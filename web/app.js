@@ -254,7 +254,7 @@ async function viewUtility(my) {
   if (my !== seq) return;
   lastQuery = q; state.sel = -1;
   await drawMap($("#map-canvas"), { q, spots: q.hotspots || [] });
-  $("#summary").innerHTML = q.error ? `<div class="empty">${esc(q.error)}</div>` : `
+  $("#summary").innerHTML = q.error ? `<div class="empty">${esc(q.error)}</div>` : !q.rounds ? `<div class="empty">No rounds match these filters (for example, this team played no maps on that patch).</div>` : `
     <div class="row">
       <div><b>${q.rounds_with}/${q.rounds}</b><small>${sideName(state.side)} rounds with ${state.category.toLowerCase()} utility</small></div>
       <div><b>${q.games}</b><small>maps analysed</small></div>
@@ -272,6 +272,10 @@ async function viewUtility(my) {
   $$("#hotspots li").forEach((li) => li.addEventListener("click", () => select(Number(li.dataset.i))));
   bars($("#timebars"), q.time_profile || [], q.n_casts);
   bars($("#who"), (q.players || []).slice(0, 6), q.n_casts);
+  if (!state.ability && !STATIC) {   // offer the abilities this team actually used here
+    $("#ability").innerHTML = `<option value="">All ${state.category.toLowerCase()} utility</option>` +
+      (q.abilities || []).map((a) => `<option value="${a.id}">${esc(a.name)} (${esc(a.agent)}, ${a.n})</option>`).join("");
+  }
   if (!state.player && !STATIC) {
     $("#player").innerHTML = `<option value="">All players</option>` + (q.players || []).map((p) => `<option>${esc(p.name)}</option>`).join("");
   }
@@ -388,7 +392,7 @@ async function viewDrift(my) {
 
 // ------------------------------------------------------------------ Dossier
 async function viewDossier(my) {
-  const r = await API.report(state.team, state.map, state.us);
+  const r = await API.report(state.team, state.map, state.us === state.team ? "" : state.us);  // self-scout: no "answers"
   if (my !== seq) return;
   const bd = await API.backdrop(state.map);
   $("#report-title").innerHTML = `<h2>${esc(r.team)} on ${esc(cap(r.map))}</h2><p>Smokescreen dossier${r.us ? ` for ${esc(r.us)}` : ""} · every claim with its rounds, maps and 95% interval · generated ${new Date().toISOString().slice(0, 10)}</p>`;
