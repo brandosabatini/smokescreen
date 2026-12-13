@@ -3,59 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Smokescreen · Pro VALORANT Utility Scout</title>
+<title>Smokescreen · Pro VALORANT scouting for Cloud9</title>
+<meta name="description" content="Opponent utility, Operator and site-tell scouting for VALORANT coaches, with the evidence behind every number.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">◐</span> Smokescreen <small>pro utility scout</small></div>
-  <nav>
-    <button class="tab active" data-tab="explore">Explore</button>
-    <button class="tab" data-tab="report">Scouting report</button>
-  </nav>
-  <div class="meta" id="meta"></div>
-</header>
-
-<main>
-  <aside id="filters">
-    <label>Team
-      <input id="team-search" list="team-list" placeholder="Type a team, e.g. Cloud9" autocomplete="off">
+  <div class="brand"><span class="logo" aria-hidden="true">◐</span> Smokescreen <small>pro VALORANT scouting</small></div>
+  <div class="pickers">
+    <label>Scout
+      <input id="team-search" list="team-list" placeholder="Opponent, e.g. Sentinels" autocomplete="off">
       <datalist id="team-list"></datalist>
     </label>
     <label>Map <select id="map"></select></label>
-    <div class="group">Side
-      <div class="seg" id="side">
-        <button data-v="D" class="on">Defense</button><button data-v="A">Attack</button><button data-v="">Both</button>
-      </div>
-    </div>
-    <div class="group">Utility type
-      <div class="chips" id="category"></div>
-    </div>
-    <label>Ability <select id="ability"><option value="">All of this type</option></select></label>
-    <label>Player <select id="player"><option value="">All players</option></select></label>
-    <div class="group">Round time
-      <div class="seg wrap" id="time">
-        <button data-v="" class="on">All</button><button data-v="-999,0">Buy phase</button><button data-v="0,20">0-20s</button><button data-v="20,40">20-40s</button><button data-v="40,999">40s+</button>
-      </div>
-    </div>
-    <label>Patch <select id="patch"><option value="">All patches</option></select></label>
-    <div class="group">Show
-      <div class="seg" id="view">
-        <button data-v="placement" class="on" title="Estimated spot where placeable utility is set down">Placement</button><button data-v="cast" title="Where the player stood when casting">Caster</button>
-      </div>
-    </div>
-    <p class="hint">Placement is estimated from the caster's position and aim; GRID does not record landing spots.</p>
-  </aside>
+    <label>We are <select id="us"></select></label>
+    <button id="mirror" class="ghost" title="Scout your own team: what would an opponent learn about us?">Self-scout</button>
+  </div>
+  <div class="meta" id="meta"></div>
+</header>
+<nav id="tabs">
+  <button class="tab active" data-tab="utility">Utility</button>
+  <button class="tab" data-tab="operator">Operator</button>
+  <button class="tab" data-tab="tells">Site tells</button>
+  <button class="tab" data-tab="drift">What changed</button>
+  <button class="tab" data-tab="dossier">Dossier</button>
+  <span class="mode" id="mode"></span>
+</nav>
 
-  <section id="explore" class="pane">
+<main>
+  <!-- ============================== UTILITY ============================== -->
+  <section id="utility" class="pane">
+    <aside id="filters">
+      <div class="group">Side
+        <div class="seg" id="side">
+          <button data-v="D" class="on">Defense</button><button data-v="A">Attack</button>
+        </div>
+      </div>
+      <div class="group">Utility type
+        <div class="chips" id="category"></div>
+      </div>
+      <label class="live-only">Ability <select id="ability"><option value="">All of this type</option></select></label>
+      <label class="live-only">Player <select id="player"><option value="">All players</option></select></label>
+      <div class="group live-only">Round time
+        <div class="seg wrap" id="time">
+          <button data-v="" class="on">All</button><button data-v="-999,0">Buy</button><button data-v="0,20">0-20s</button><button data-v="20,40">20-40s</button><button data-v="40,999">40s+</button>
+        </div>
+      </div>
+      <label class="live-only">Patch <select id="patch"><option value="">All patches</option></select></label>
+      <p class="hint">Placeable utility (trips, alarm bots, walls…) is shown where it was set down, estimated from the caster's position and aim. Thrown utility is shown where it was cast from.</p>
+      <p class="hint static-only">Judge demo: ability, player, time and patch filters need the local build with the GRID data (see README).</p>
+    </aside>
     <div class="mapwrap">
-      <canvas id="map-canvas" width="768" height="768"></canvas>
-      <div class="legend"><span>fewer</span><i></i><span>more rounds</span></div>
+      <canvas id="map-canvas" width="1024" height="1024" aria-label="Map heatmap"></canvas>
+      <div class="legend"><span>fewer</span><i></i><span>more rounds</span> <label class="toggle"><input type="checkbox" id="show-callouts" checked> callouts</label></div>
     </div>
     <div class="side-panel">
       <div class="summary" id="summary"></div>
-      <h3>Hotspots <small>ranked by rounds used</small></h3>
-      <ol id="hotspots"></ol>
+      <h3>Hotspots <small>ranked by rounds used · bar = 95% interval</small></h3>
+      <ol id="hotspots" class="spots"></ol>
       <h3>When in the round</h3>
       <div id="timebars" class="bars"></div>
       <h3>Who</h3>
@@ -63,7 +69,77 @@
     </div>
   </section>
 
-  <section id="report" class="pane hidden">
+  <!-- ============================== OPERATOR ============================== -->
+  <section id="operator" class="pane hidden">
+    <aside>
+      <div class="group">Side
+        <div class="seg" id="op-side">
+          <button data-v="D" class="on">Defense</button><button data-v="A">Attack</button>
+        </div>
+      </div>
+      <div class="group">Show on map
+        <div class="seg" id="op-layer">
+          <button data-v="kills" class="on">Kills</button><button data-v="deaths">Deaths</button>
+        </div>
+      </div>
+      <p class="hint">An Operator round is a round the player walked out of spawn holding one (GRID inventory when the round goes live). Kills are placed where the Operator player stood.</p>
+    </aside>
+    <div class="mapwrap"><canvas id="op-canvas" width="1024" height="1024"></canvas></div>
+    <div class="side-panel">
+      <div class="summary" id="op-summary"></div>
+      <div id="op-insights" class="insights"></div>
+      <h3 id="op-spots-title">Kill spots</h3>
+      <ol id="op-spots" class="spots"></ol>
+      <h3>Kill timing</h3>
+      <div id="op-time" class="bars"></div>
+      <h3>Who carries it</h3>
+      <div id="op-who" class="bars"></div>
+    </div>
+  </section>
+
+  <!-- ============================== TELLS ============================== -->
+  <section id="tells" class="pane hidden col">
+    <div class="headline" id="tells-headline"></div>
+    <div class="tells-grid">
+      <div class="card">
+        <h3>How early can you call their site? <small>held-out accuracy, leave-one-map-out</small></h3>
+        <svg id="curve" viewBox="0 0 560 260" role="img" aria-label="Readability curve"></svg>
+        <p class="hint" id="curve-note"></p>
+      </div>
+      <div class="card">
+        <h3>Site split <small>attack rounds that ended in a plant</small></h3>
+        <div id="site-split" class="bars"></div>
+        <h3>Strongest tells <small>before 20s · listed only if the 95% interval clears the base rate</small></h3>
+        <ol id="tell-list" class="tells"></ol>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Replay: what the model said in their latest attack rounds <small>by 15s, out-of-fold (the model never saw that map)</small></h3>
+      <div id="recent" class="recent"></div>
+    </div>
+  </section>
+
+  <!-- ============================== DRIFT ============================== -->
+  <section id="drift" class="pane hidden col">
+    <div class="drift-head">
+      <div class="seg" id="drift-side"><button data-v="D" class="on">Defense</button><button data-v="A">Attack</button></div>
+      <div class="headline" id="drift-headline"></div>
+    </div>
+    <div class="tells-grid">
+      <div class="card"><canvas id="drift-canvas" width="900" height="900"></canvas></div>
+      <div class="card">
+        <h3>Alerts <small>|change| ≥ 20 points and p &lt; 0.10 (two-proportion z-test)</small></h3>
+        <div id="alerts"></div>
+        <h3>Still the same</h3>
+        <div id="stable"></div>
+        <h3>Agent changes</h3>
+        <div id="agents"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== DOSSIER ============================== -->
+  <section id="dossier" class="pane hidden col">
     <div class="report-head">
       <div id="report-title"></div>
       <button id="print">Print / save PDF</button>
@@ -71,7 +147,7 @@
     <div id="report-body"></div>
   </section>
 </main>
-<footer>Data: GRID esports feeds + Cloud9 ability supplement (Sky's The Limit 2026 hackathon licence). Not endorsed by Riot Games.</footer>
+<footer>Data: GRID esports feeds + Cloud9 ability supplement (Sky's The Limit 2026 hackathon licence, not included in this repository). Callouts: valorant-api.com via ValoMapper (MIT). Not endorsed by Riot Games or Cloud9. <a href="https://github.com/brandosabatini/smokescreen">Source</a></footer>
 <script src="app.js"></script>
 </body>
 </html>

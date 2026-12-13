@@ -1,6 +1,10 @@
 """Turns hotspots into plain-language scouting insights and anti-strat suggestions."""
 from __future__ import annotations
 
+from collections import Counter
+
+import numpy as np
+
 from .analysis import Scout
 
 SIDE_NAME = {"A": "attack", "D": "defense"}
@@ -20,6 +24,8 @@ def window(h):
         return ""
     a, b = w
     if b < 0:
+        return "set up during the buy phase"
+    if b < 1:
         return "set up during the buy phase"
     if a < 0:
         return f"from the buy phase to {fmt_t(b)} into the round"
@@ -45,11 +51,54 @@ def counter(category: str, side: str, ability: str) -> str:
     return "Prepare for this pattern in the window shown."
 
 
-def report(scout: Scout, team: str, mp: int, min_rate=0.2, min_rounds=5, per_side=6) -> dict:
+# Which of our agents can answer each kind of opponent utility (clear, reveal or deny it).
+ANSWERS = {
+    "Placeable": {"sova": "Shock Bolt / Recon Bolt", "fade": "Haunt / Prowler", "kay/o": "ZERO/point",
+                  "raze": "Boom Bot / Paint Shells", "breach": "Aftershock", "gekko": "Wingman",
+                  "skye": "Trailblazer", "tejo": "Guided Salvo", "brimstone": "Incendiary",
+                  "viper": "Snake Bite", "killjoy": "Nanoswarm", "iso": "Undercut"},
+    "Recon": {"omen": "Dark Cover (block its line)", "brimstone": "Sky Smoke", "astra": "Nebula",
+              "viper": "Toxic Screen", "harbor": "Cove", "clove": "Ruse", "kay/o": "ZERO/point"},
+    "Smoke": {"sova": "Recon Bolt", "fade": "Haunt", "skye": "Trailblazer", "gekko": "Wingman",
+              "tejo": "Stealth Drone", "cypher": "Spycam"},
+    "Flash": {"omen": "Dark Cover", "brimstone": "Sky Smoke", "viper": "Toxic Screen", "harbor": "High Tide",
+              "sage": "Barrier Orb", "deadlock": "Barrier Mesh"},
+    "Stall": {"sova": "Recon Bolt", "fade": "Haunt", "breach": "Flashpoint", "kay/o": "FLASH/drive",
+              "skye": "Guiding Light", "phoenix": "Curveball", "yoru": "Blindside"},
+    "Operator": {"omen": "Paranoia / Dark Cover", "breach": "Flashpoint", "kay/o": "FLASH/drive",
+                 "skye": "Guiding Light", "phoenix": "Curveball", "yoru": "Blindside", "reyna": "Leer",
+                 "astra": "Nebula", "brimstone": "Sky Smoke", "viper": "Toxic Screen", "harbor": "Cove",
+                 "fade": "Haunt", "sova": "Recon Bolt", "gekko": "Dizzy", "tejo": "Stealth Drone"},
+}
+
+
+def our_agents(scout: Scout, us: str, mp: int, last_maps: int = 5) -> dict:
+    """Agent each of our players played on this map in our last few maps (from their casts)."""
+    s, c = scout.s, scout.s.cols
+    tc = scout.team_code.get(us)
+    if tc is None:
+        return {}
+    gl = sorted({int(g) for g in c["g"][(c["team"] == tc) & (c["map"] == mp)]}, key=lambda g: s.games[g]["date"])
+    keep = set(gl[-last_maps:])
+    m = (c["team"] == tc) & (c["map"] == mp) & np.isin(c["g"], list(keep))
+    out: dict = {}
+    for p, a in zip(c["player"][m].tolist(), c["agent"][m].tolist()):
+        out.setdefault(s.vocab["player"][p], Counter())[s.vocab["agent"][a]] += 1
+    return {p: cnt.most_common(1)[0][0] for p, cnt in out.items()}
+
+
+def answers(category: str, ours: dict) -> list[str]:
+    table = ANSWERS.get(category, {})
+    return [f"{p} ({a.title()}: {table[a]})" for p, a in sorted(ours.items()) if a in table][:3]
+
+
+def report(scout: Scout, team: str, mp: int, min_rate=0.2, min_rounds=5, per_side=6, us: str | None = None,
+           extras: dict | None = None) -> dict:
     s = scout.s
     name = s.teams.get(team, team)
     map_name = s.maps[mp]
-    out = {"team": name, "map": map_name, "sides": []}
+    ours = our_agents(scout, us, mp) if us and us != team else {}
+    out = {"team": name, "map": map_name, "sides": [], "us": s.teams.get(us, us) if ours else None, "our_agents": ours}
     for side in ("D", "A"):
         items = []
         rounds = scout.rounds_played({"team": team, "map": mp, "side": side})[0]
@@ -65,11 +114,17 @@ def report(scout: Scout, team: str, mp: int, min_rate=0.2, min_rounds=5, per_sid
                 items.append({
                     "category": cat, "side": side, "x": h["x"], "y": h["y"], "radius_px": h["radius_px"],
                     "rate": h["rate"], "rounds_with": h["rounds_with"], "rounds": h["rounds"], "games": h["games"],
-                    "headline": f"{pl} ({ag}) uses {ab} at this spot in {h['rounds_with']}/{h['rounds']} "
+                    "headline": f"{pl} ({ag}) uses {ab} at {h.get('where', 'this spot')} in {h['rounds_with']}/{h['rounds']} "
                                 f"{SIDE_NAME[side]} rounds ({h['rate']:.0%}), {window(h)}.",
                     "evidence": f"{h['n_casts']} casts over {h['games']} maps; 95% CI {lo:.0%}-{hi:.0%}.",
                     "counter": counter(cat, side, ab),
+                    "where": h.get("where"),
+                    "answers": answers(cat, ours),
                 })
         items.sort(key=lambda i: -i["rate"])
         out["sides"].append({"side": side, "rounds": rounds, "items": items[:per_side]})
+    if extras:
+        out.update(extras)
+        if ours and out.get("operator") and out["operator"].get("op_rounds"):
+            out["operator"]["answers"] = answers("Operator", ours)
     return out

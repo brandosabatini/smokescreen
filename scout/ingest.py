@@ -23,13 +23,14 @@ from multiprocessing import Pool
 import zstandard
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CACHE = ROOT / ".cache"
+CACHE = pathlib.Path(os.environ.get("SMOKESCREEN_CACHE") or ROOT / ".cache")
 
 ROUND_KEYS = (
     '"game-started-round"',
     '"round-ended-freezetime"',
     '"team-won-round"',
     '"player-completed-plantBomb"',
+    '"player-killed-player"',
     '"series-started-game"',
     '"series-!started-game"',
     '"grid-started-feed"',
@@ -75,7 +76,8 @@ def parse_feed(path: pathlib.Path) -> dict:
                 sides = {tm["id"]: tm.get("side") for tm in rs.get("teams", []) if tm.get("side")}
                 names = {tm["id"]: tm.get("name") for tm in rs.get("teams", [])}
                 game["rounds"][n] = {"n": n, "start": t_env, "live": None, "sides": sides, "names": names,
-                                     "winner": None, "winType": None, "plant": None}
+                                     "winner": None, "winType": None, "plant": None,
+                                     "loadout": {}, "kills": []}
             elif t == "round-ended-freezetime":
                 rid = e["actor"]["state"]["id"] if "state" in e["actor"] else e["actor"]["id"]
                 n = int(str(rid).split("-")[-1])
@@ -83,6 +85,7 @@ def parse_feed(path: pathlib.Path) -> dict:
                 if gid in games and n in games[gid]["rounds"]:
                     r = games[gid]["rounds"][n]
                     r["live"] = t_env
+                    r["loadout"] = _loadouts(e.get("seriesState") or {}, gid)
                     if not r["sides"]:
                         r["sides"] = {tm["id"]: tm.get("side") for tm in e["actor"]["state"].get("teams", []) if tm.get("side")}
             elif t == "team-won-round":
@@ -102,9 +105,41 @@ def parse_feed(path: pathlib.Path) -> dict:
                     n = max(games[gid]["rounds"])
                     games[gid]["rounds"][n]["plant"] = {"t": t_env, "x": pos["x"], "y": pos["y"],
                                                         "team": e["actor"]["state"].get("teamId")}
+            elif t == "player-killed-player":
+                gid = _game_id(e)
+                if gid in games and games[gid]["rounds"]:
+                    a, v = e["actor"], e["target"]
+                    ap = ((a.get("state") or {}).get("game") or {}).get("position")
+                    vp = ((v.get("state") or {}).get("game") or {}).get("position")
+                    rd = (a.get("stateDelta") or {}).get("round") or {}
+                    weapon = next(iter(rd.get("weaponKills") or {}), None)
+                    n = max(games[gid]["rounds"])
+                    games[gid]["rounds"][n]["kills"].append({
+                        "t": t_env, "k": a.get("id"), "v": v.get("id"), "w": weapon, "fk": bool(rd.get("firstKill")),
+                        "kx": ap and ap["x"], "ky": ap and ap["y"], "vx": vp and vp["x"], "vy": vp and vp["y"]})
     for gid in rolled_back:
         games.pop(gid, None)
     return games
+
+
+PRIMARY = ("operator", "outlaw", "marshal", "vandal", "phantom", "guardian", "bulldog", "odin", "ares",
+           "judge", "bucky", "spectre", "stinger")
+
+
+def _loadouts(state: dict, gid: str) -> dict:
+    """{player_id: [primary weapon or best sidearm, loadout value]} at the moment the round goes live."""
+    out = {}
+    for g in state.get("games") or []:
+        if g.get("id") != gid:
+            continue
+        for tm in g.get("teams") or []:
+            for pl in tm.get("players") or []:
+                items = [i.get("id") for i in ((pl.get("inventory") or {}).get("items") or [])]
+                prim = next((w for w in PRIMARY if w in items), None)
+                if prim is None:
+                    prim = next((i for i in items if i not in ("melee", "spike", None)), None)
+                out[pl.get("id")] = [prim, pl.get("loadoutValue")]
+    return out
 
 
 def _game_id(e) -> str | None:
@@ -193,11 +228,34 @@ def process_series(args) -> list[dict]:
             "date": row["scheduled_start"][:10], "game": gid, "map": g["map"], "bounds": g["bounds"],
             "teams": {tid: names.get(tid) for tid in team_ids},
             "rounds": [{"n": r["n"], "sides": r["sides"], "w": r["winner"], "wt": r["winType"],
+                        "lo": _round_loadout(r, gid), "k": _round_kills(r, gid),
                         "plant": ({"x": round(r["plant"]["x"]), "y": round(r["plant"]["y"]),
                                    "t": round(r["plant"]["t"] - r["live"], 1) if r["live"] else None}
                                   if r["plant"] else None)} for r in rounds],
             "casts": casts,
         })
+    return out
+
+
+def _round_loadout(r: dict, gid: str) -> dict:
+    out = {}
+    for pid, (w, val) in r.get("loadout", {}).items():
+        ro = _ROSTERS.get((gid, pid))
+        if ro:
+            out[ro["player"]] = [w, val]
+    return out
+
+
+def _round_kills(r: dict, gid: str) -> list:
+    out = []
+    live = r.get("live")
+    for k in r.get("kills", []):
+        kr, vr = _ROSTERS.get((gid, k["k"])), _ROSTERS.get((gid, k["v"]))
+        if not kr or not vr or k["kx"] is None or k["vx"] is None:
+            continue
+        out.append({"t": round(k["t"] - live, 2) if live else None, "k": kr["player"], "kt": kr["team"],
+                    "v": vr["player"], "vt": vr["team"], "w": k["w"], "fk": 1 if k["fk"] else 0,
+                    "kx": round(k["kx"]), "ky": round(k["ky"]), "vx": round(k["vx"]), "vy": round(k["vy"])})
     return out
 
 
