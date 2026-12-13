@@ -8,8 +8,8 @@ setting the rules the agents had to follow. This is what that looked like and wh
 ## The setup
 
 - **Agents:** Claude Code (Anthropic) for the heavy lifting: reading the GRID schema, writing the
-  pipeline, the models, the UI and the tests. **[Brando: add the JetBrains part here once done:
-  Junie / JetBrains Air in PyCharm, see JETBRAINS.md.]**
+  pipeline, the models, the UI and the tests. No JetBrains tool, Junie or JetBrains Air has
+  been used on the project so far; see [JETBRAINS.md](JETBRAINS.md) for what is set up for them.
 - **Rules file:** `.junie/guidelines.md` (mirrored to `AGENTS.md`) gives every agent the same
   hard rules: never commit the licensed data, every number must carry its sample size and
   interval, models are scored only on maps they never saw.

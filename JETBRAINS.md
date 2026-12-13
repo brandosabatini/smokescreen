@@ -4,6 +4,10 @@ The hackathon requires at least one JetBrains tool, and judges score how thoroug
 This file says what is set up in the repository and how to use it. **Only claim what you have
 actually done** in the Devpost description.
 
+**Status (13 December 2026): no JetBrains tool has been used on Smokescreen yet.** The code was
+written with Claude Code (see [AI_WORKFLOW.md](AI_WORKFLOW.md)). The run configurations and the
+Junie rules file below are prepared, but have not been opened in a JetBrains IDE so far.
+
 ## Ready in the repository
 
 - **Shared run configurations** (`.run/`), picked up by PyCharm and IntelliJ IDEA automatically:
