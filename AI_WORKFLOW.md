@@ -26,9 +26,9 @@ setting the rules the agents had to follow. This is what that looked like and wh
    callout tables, found an MIT-licensed source with every 2026 map, and then *verified* the
    coordinate systems matched by checking 29,000 plants against the callouts before building on
    it.
-3. **Honest machine learning.** The first site model looked good until the agent pointed out it
-   could cheat: utility thrown just before the plant gives the answer away. It added an 8-second
-   guard before the plant, switched to leave-one-map-out scoring, and ran a small grouped
+3. **Honest machine learning.** A site model can cheat: utility thrown just before the plant
+   gives the answer away. The agent built in an 8-second guard before the plant and
+   leave-one-map-out scoring from the start, and ran a small grouped
    cross-validation over 13 teams x 3 maps to pick the regularisation and to compare a team-only,
    a league-only and a blended model (league-only and blend tied at about 61% vs 45% baseline;
    team-only was 57%).
