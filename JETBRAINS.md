@@ -10,7 +10,7 @@ the *Tests* configuration. The first feature built in PyCharm is the Dossier "Co
 button (`web/index.html`, `web/app.js`). Earlier code was written with Claude Code outside
 JetBrains tools (see [AI_WORKFLOW.md](AI_WORKFLOW.md)). Junie and Air have not been used yet.
 
-![PyCharm: the Tests run configuration (24 passed) next to the demo served by PyCharm](docs/img/pycharm-tests.png)
+![PyCharm serving the demo: the Dossier tab with the new "Copy as text" button next to "Print / save PDF"](docs/img/pycharm-tests.png)
 
 ## Ready in the repository
 
