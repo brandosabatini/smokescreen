@@ -4,9 +4,11 @@ The hackathon requires at least one JetBrains tool, and judges score how thoroug
 This file says what is set up in the repository and how to use it. **Only claim what you have
 actually done** in the Devpost description.
 
-**Status (13 December 2026): no JetBrains tool has been used on Smokescreen yet.** The code was
-written with Claude Code (see [AI_WORKFLOW.md](AI_WORKFLOW.md)). The run configurations and the
-Junie rules file below are prepared, but have not been opened in a JetBrains IDE so far.
+**Status (16 December 2026): Smokescreen is now developed in PyCharm.** The project is opened in
+PyCharm with the shared run configurations in `.run/`, and the test suite (24 tests) is run from
+the *Tests* configuration. The first feature built in PyCharm is the Dossier "Copy as text"
+button (`web/index.html`, `web/app.js`). Earlier code was written with Claude Code outside
+JetBrains tools (see [AI_WORKFLOW.md](AI_WORKFLOW.md)). Junie and Air have not been used yet.
 
 ## Ready in the repository
 
