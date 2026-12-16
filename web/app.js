@@ -172,10 +172,11 @@ async function init() {
   seg("#op-side", "opSide"); seg("#op-layer", "opLayer"); seg("#drift-side", "driftSide");
   $$(".tab").forEach((b) => b.addEventListener("click", () => { state.tab = b.dataset.tab; refresh(); }));
   $("#map-canvas").addEventListener("click", onMapClick);
+  $("#print").addEventListener("click", () => window.print());
   $("#copy-dossier").addEventListener("click", async (e) => {
-  await navigator.clipboard.writeText($("#dossier").innerText);
-  e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy as text"), 2000);
-});
+    await navigator.clipboard.writeText($("#dossier").innerText);
+    e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy as text"), 2000);
+  });
   window.addEventListener("hashchange", () => {
     const h = new URLSearchParams(location.hash.slice(1));
     if (h.get("tab") && h.get("tab") !== state.tab) { state.tab = h.get("tab"); refresh(); }

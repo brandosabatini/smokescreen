@@ -16,6 +16,9 @@ Cloud9 x JetBrains "Sky's The Limit" hackathon. It covers both featured blueprin
 Placement & Ability Analysis, Operator Tendency & Sniper Profiler) and adds two things we did not
 see in other scouting tools: a cross-validated **site-tell model** and **drift alerts**.
 
+Developed and tested in **PyCharm** (shared run configurations in `.run/`); see
+[JETBRAINS.md](JETBRAINS.md) for what was built with which tool.
+
 | Utility | Operator |
 | --- | --- |
 | ![Utility hotspots](docs/img/utility.png) | ![Operator profiler](docs/img/operator.png) |
